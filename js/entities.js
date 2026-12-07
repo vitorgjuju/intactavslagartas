@@ -232,9 +232,10 @@ export class EscudoIntacta {
   /**
    * @param {number} dt
    * @param {boolean} hasTargetInLane
+   * @param {boolean} [isInertInBoss]
    * @returns {Raio | null}
    */
-  update(dt, hasTargetInLane) {
+  update(dt, hasTargetInLane, isInertInBoss = false) {
     if (!this.alive) return null;
 
     if (this.isSacrificing) {
@@ -247,16 +248,21 @@ export class EscudoIntacta {
 
     this.pulsePhase += dt * 4.5;
 
-    // Gradual life/energy drain over time since planting
-    this.takeDamage(this.decayDps * dt, false);
-    if (!this.alive) return null;
-
     if (this.recoilTimer > 0) {
       this.recoilTimer = Math.max(0, this.recoilTimer - dt);
     }
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     }
+
+    // Old Phase 1 shields become completely inert in Boss Round (wait to be replaced by Escudo5)
+    if (isInertInBoss) {
+      return null;
+    }
+
+    // Gradual life/energy drain over time since planting
+    this.takeDamage(this.decayDps * dt, false);
+    if (!this.alive) return null;
 
     this.fireTimer += dt;
 
@@ -469,15 +475,28 @@ export class Lagarta {
     this.isEating = false;
     this.isSacrificing = false;
     this.sacrificeTimer = 0;
+    this.isDying = false;
+    this.deathTimer = 0;
     this.walkPhase = Math.random() * Math.PI * 2;
     this.hitFlashTimer = 0;
   }
 
   startSacrifice() {
-    if (!this.alive || this.isSacrificing) return;
+    if (!this.alive || this.isSacrificing || this.isDying) return;
     this.isSacrificing = true;
     this.isEating = false;
     this.sacrificeTimer = CONFIG.ENTITIES.SHIELD.SACRIFICE_DURATION;
+  }
+
+  startDeathAnimation() {
+    this.alive = true;
+    this.hp = 0;
+    this.isEating = false;
+    this.isSacrificing = false;
+    this.sacrificeTimer = 0;
+    this.isDying = true;
+    this.deathTimer = CONFIG.BOSS_ROUND.DEFEAT_ANIMATION_DURATION;
+    this.hitFlashTimer = 0;
   }
 
   /**
@@ -486,6 +505,11 @@ export class Lagarta {
    */
   update(dt, laneDefenders) {
     if (!this.alive) return;
+
+    if (this.isDying) {
+      this.deathTimer = Math.max(0, this.deathTimer - dt);
+      return;
+    }
 
     if (this.isSacrificing) {
       this.sacrificeTimer = Math.max(0, this.sacrificeTimer - dt);
@@ -537,7 +561,7 @@ export class Lagarta {
    * @param {number} amount
    */
   takeDamage(amount) {
-    if (!this.alive || this.isSacrificing) return;
+    if (!this.alive || this.isSacrificing || this.isDying) return;
     this.hp = Math.max(0, this.hp - amount);
     this.hitFlashTimer = this.hitFlashDuration;
     if (this.hp <= 0) {
@@ -551,10 +575,17 @@ export class Lagarta {
   render(ctx) {
     if (!this.alive) return;
 
+    const deathBlinkTransparent =
+      this.isDying &&
+      Math.floor(this.deathTimer / CONFIG.BOSS_ROUND.DEFEAT_BLINK_INTERVAL) %
+        2 ===
+        1;
     const blinkToggle =
       this.isSacrificing && Math.floor(this.sacrificeTimer * 24) % 2 === 0;
     const isFlashing =
-      this.hitFlashTimer > 0 || (this.isSacrificing && !blinkToggle);
+      this.hitFlashTimer > 0 ||
+      (this.isSacrificing && !blinkToggle) ||
+      (this.isDying && !deathBlinkTransparent);
     const bodyColor = isFlashing
       ? '#FFFFFF'
       : this.isBoss
@@ -562,7 +593,9 @@ export class Lagarta {
         : CONFIG.COLORS.CATERPILLAR;
 
     ctx.save();
-    if (this.isSacrificing) {
+    if (this.isDying) {
+      ctx.globalAlpha = deathBlinkTransparent ? 0.16 : 1;
+    } else if (this.isSacrificing) {
       ctx.globalAlpha = blinkToggle ? 0.25 : 1;
     }
     ctx.translate(this.x, this.y);
@@ -594,12 +627,14 @@ export class Lagarta {
           )
         : fitDimensions(sprite, 120, 54);
       const flashAlpha =
-        this.hitFlashTimer > 0 || (this.isSacrificing && !blinkToggle)
+        this.hitFlashTimer > 0 ||
+        (this.isSacrificing && !blinkToggle) ||
+        (this.isDying && !deathBlinkTransparent)
           ? 0.88
           : 0;
 
       // Subtle squash & stretch crawl animation anchored at base
-      const squashAmp = this.isSacrificing ? 0 : 0.065;
+      const squashAmp = this.isSacrificing || this.isDying ? 0 : 0.065;
       const scaleX = 1 + Math.sin(this.walkPhase) * squashAmp;
       const scaleY = 1 - Math.sin(this.walkPhase) * (squashAmp * 0.85);
 
@@ -641,7 +676,10 @@ export class Lagarta {
       }
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i];
-        const bob = Math.sin(this.walkPhase - i * 0.9) * (this.isEating ? 2 : 4);
+        const bob =
+          this.isDying
+            ? 0
+            : Math.sin(this.walkPhase - i * 0.9) * (this.isEating ? 2 : 4);
         const cy = 6 + bob;
         ctx.fillStyle = bodyColor;
         ctx.strokeStyle = this.isBoss
@@ -658,15 +696,17 @@ export class Lagarta {
 
     ctx.restore();
 
-    drawHealthBar(
-      ctx,
-      this.x,
-      this.y - (this.isBoss ? 48 : 38),
-      this.isBoss ? 80 : 64,
-      this.hp,
-      this.maxHp,
-      this.isBoss ? CONFIG.COLORS.NEON_GREEN : CONFIG.COLORS.CATERPILLAR
-    );
+    if (!this.isDying) {
+      drawHealthBar(
+        ctx,
+        this.x,
+        this.y - (this.isBoss ? 48 : 38),
+        this.isBoss ? 80 : 64,
+        this.hp,
+        this.maxHp,
+        this.isBoss ? CONFIG.COLORS.NEON_GREEN : CONFIG.COLORS.CATERPILLAR
+      );
+    }
   }
 }
 

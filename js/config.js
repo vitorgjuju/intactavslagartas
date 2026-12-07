@@ -127,6 +127,8 @@ export const CONFIG = Object.freeze({
   BOSS_ROUND: Object.freeze({
     TOTAL_CATERPILLARS: 8,
     TRANSITION_DURATION: 2.8,
+    DEFEAT_ANIMATION_DURATION: 2.0,
+    DEFEAT_BLINK_INTERVAL: 0.11,
     SPAWN_TIMES: Object.freeze([0.8, 3.6, 6.4, 9.0, 11.4, 13.6, 15.6, 17.6]),
   }),
 

@@ -858,3 +858,65 @@ export function playBossTransition() {
     });
   });
 }
+
+// 13. Efeito 8-bit retrô na derrota da última lagarta do Boss (~2 segundos)
+export function playBossLastDefeat() {
+  const ready = getReadyAudio();
+  if (!ready) return;
+  const { ctx, out, now } = ready;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(2600, now);
+  filter.connect(out);
+
+  const stepFreqs = [980, 880, 790, 705, 625, 555, 490, 430, 375, 330];
+  const stepSpacing = 0.135;
+
+  stepFreqs.forEach((freq, idx) => {
+    const start = now + idx * stepSpacing;
+    const dur = 0.115;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, start);
+    osc.frequency.linearRampToValueAtTime(freq * 1.07, start + dur * 0.25);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.68, start + dur);
+
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(0.11, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+    osc.connect(gain);
+    gain.connect(filter);
+    osc.start(start);
+    osc.stop(start + dur + 0.015);
+  });
+
+  // Dois blips finais descendentes fechando a janela de 2 segundos
+  const tailNotes = [
+    { start: now + 1.42, dur: 0.2, freqStart: 270, freqEnd: 170 },
+    { start: now + 1.66, dur: 0.28, freqStart: 215, freqEnd: 105 },
+  ];
+
+  for (const tail of tailNotes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(tail.freqStart, tail.start);
+    osc.frequency.exponentialRampToValueAtTime(
+      tail.freqEnd,
+      tail.start + tail.dur
+    );
+
+    gain.gain.setValueAtTime(0.0001, tail.start);
+    gain.gain.linearRampToValueAtTime(0.11, tail.start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, tail.start + tail.dur);
+
+    osc.connect(gain);
+    gain.connect(filter);
+    osc.start(tail.start);
+    osc.stop(tail.start + tail.dur + 0.015);
+  }
+}

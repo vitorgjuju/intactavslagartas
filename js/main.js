@@ -14,6 +14,7 @@ import { WaveSpawner } from './spawner.js';
 import {
   initAudio,
   isMuted,
+  playBossLastDefeat,
   playBossTransition,
   playCaterpillarDefeated,
   playCollectPower,
@@ -33,7 +34,7 @@ import {
   toggleMute,
 } from './audio.js';
 
-/** @typedef {'START' | 'INSTRUCTIONS' | 'PLAYING' | 'BOSS_TRANSITION' | 'VICTORY' | 'GAME_OVER'} GameState */
+/** @typedef {'START' | 'INSTRUCTIONS' | 'PLAYING' | 'BOSS_TRANSITION' | 'BOSS_DEFEAT' | 'VICTORY' | 'GAME_OVER'} GameState */
 /** @typedef {'NORMAL' | 'BOSS'} GameRound */
 
 class Game {
@@ -105,6 +106,7 @@ class Game {
     this.hasSeenInstructions = false;
     this.instructionsTimer = 0;
     this.bossTransitionTimer = 0;
+    this.bossDefeatTimer = 0;
     this.isPortraitLocked = false;
 
     this.energy = CONFIG.ECONOMY.INITIAL_ENERGY;
@@ -505,6 +507,7 @@ class Game {
 
     this.round = 'NORMAL';
     this.bossTransitionTimer = 0;
+    this.bossDefeatTimer = 0;
     this.energy = CONFIG.ECONOMY.INITIAL_ENERGY;
     this.eliminatedCaterpillars = 0;
     this.hudPulseTimer = 0;
@@ -586,6 +589,25 @@ class Game {
   }
 
   /**
+   * Freezes the last Boss caterpillar for a 2s blink + 8-bit defeat sound before opening Victory.
+   * @param {Lagarta} defeatedCat
+   */
+  startBossDefeatSequence(defeatedCat) {
+    this.state = 'BOSS_DEFEAT';
+    this.bossDefeatTimer = CONFIG.BOSS_ROUND.DEFEAT_ANIMATION_DURATION;
+    this.grid.clearHover();
+    this.beams = [];
+    this.powers = [];
+    defeatedCat.startDeathAnimation();
+    this.caterpillars = [defeatedCat];
+    this.eliminatedCaterpillars = CONFIG.BOSS_ROUND.TOTAL_CATERPILLARS;
+    this.syncHudUi();
+    stopAllMusic();
+    playBossLastDefeat();
+    this.updateOverlays();
+  }
+
+  /**
    * @param {'VICTORY' | 'GAME_OVER'} endState
    */
   finishMatch(endState) {
@@ -623,7 +645,10 @@ class Game {
     );
     this.screenVictory?.classList.toggle('hidden', this.state !== 'VICTORY');
     this.screenGameOver?.classList.toggle('hidden', this.state !== 'GAME_OVER');
-    this.topHud?.classList.toggle('hidden', this.state !== 'PLAYING');
+    this.topHud?.classList.toggle(
+      'hidden',
+      this.state !== 'PLAYING' && this.state !== 'BOSS_DEFEAT'
+    );
   }
 
   syncHudUi() {
@@ -797,6 +822,21 @@ class Game {
       if (this.bossTransitionTimer <= 0) {
         this.beginBossRound();
       }
+    } else if (this.state === 'BOSS_DEFEAT' && !this.isPortraitLocked) {
+      this.bossDefeatTimer -= dt;
+      for (const cat of this.caterpillars) {
+        if (cat.isDying) {
+          cat.update(dt, []);
+        }
+      }
+      for (const ft of this.floatingTexts) {
+        ft.update(dt);
+      }
+      this.floatingTexts = this.floatingTexts.filter((f) => f.alive);
+      if (this.bossDefeatTimer <= 0) {
+        this.caterpillars = [];
+        this.finishMatch('VICTORY');
+      }
     }
 
     this.confetti.update(dt);
@@ -824,24 +864,30 @@ class Game {
       }
     }
 
-    // 3. Update Shields and fire beams when a living non-sacrificing caterpillar is in the same row
+    const isBossRound = this.round === 'BOSS';
+
+    // 3. Update Shields and fire beams (old Phase 1 shields are completely inert in Boss Round)
     for (const shield of this.shields) {
       if (!shield.alive) continue;
-      const hasTargetInLane = this.caterpillars.some(
-        (cat) =>
-          cat.alive &&
-          !cat.isSacrificing &&
-          cat.row === shield.row &&
-          cat.x >= shield.x - 16
-      );
-      const beam = shield.update(dt, hasTargetInLane);
+      const isInertInBoss = isBossRound && !shield.isBoss;
+      const hasTargetInLane =
+        !isInertInBoss &&
+        this.caterpillars.some(
+          (cat) =>
+            cat.alive &&
+            !cat.isSacrificing &&
+            !cat.isDying &&
+            cat.row === shield.row &&
+            cat.x >= shield.x - 16
+        );
+      const beam = shield.update(dt, hasTargetInLane, isInertInBoss);
       if (beam) {
         this.beams.push(beam);
         playShoot();
       }
     }
 
-    // 4. Update Caterpillars against defenders in their row
+    // 4. Update Caterpillars against defenders in their row (Boss caterpillars pass straight over normal shields)
     const prevAliveSoys = this.sojas.map((s) => s.alive);
     for (const cat of this.caterpillars) {
       if (!cat.alive) continue;
@@ -851,7 +897,13 @@ class Game {
         if (soy.alive && soy.row === cat.row) laneDefenders.push(soy);
       }
       for (const shield of this.shields) {
-        if (shield.alive && shield.row === cat.row) laneDefenders.push(shield);
+        if (
+          shield.alive &&
+          shield.row === cat.row &&
+          !(isBossRound && !shield.isBoss)
+        ) {
+          laneDefenders.push(shield);
+        }
       }
       const wasSacrificing = cat.isSacrificing;
       cat.update(dt, laneDefenders);
@@ -924,6 +976,15 @@ class Game {
         beam.alive = false;
         hitTarget.takeDamage(beam.damage);
         if (!hitTarget.alive) {
+          const isLastBossCaterpillar =
+            this.round === 'BOSS' &&
+            this.spawner.allSpawned &&
+            !this.caterpillars.some((c) => c !== hitTarget && c.alive) &&
+            this.sojas.some((s) => s.alive);
+          if (isLastBossCaterpillar) {
+            this.startBossDefeatSequence(hitTarget);
+            return;
+          }
           playCaterpillarDefeated();
         } else {
           playHit();
@@ -940,9 +1001,14 @@ class Game {
     }
 
     // 7. Count eliminated caterpillars (beams + shield sacrifice) and prune inactive entities
+    /** @type {Lagarta | null} */
+    let lastEliminatedBossCat = null;
     for (const cat of this.caterpillars) {
       if (!cat.alive) {
         this.eliminatedCaterpillars++;
+        if (isBossRound) {
+          lastEliminatedBossCat = cat;
+        }
       }
     }
 
@@ -966,6 +1032,8 @@ class Game {
     ) {
       if (this.round === 'NORMAL') {
         this.startBossTransition();
+      } else if (lastEliminatedBossCat) {
+        this.startBossDefeatSequence(lastEliminatedBossCat);
       } else {
         this.finishMatch('VICTORY');
       }
