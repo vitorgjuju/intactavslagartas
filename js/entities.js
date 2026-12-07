@@ -232,10 +232,9 @@ export class EscudoIntacta {
   /**
    * @param {number} dt
    * @param {boolean} hasTargetInLane
-   * @param {boolean} [isInertInBoss]
    * @returns {Raio | null}
    */
-  update(dt, hasTargetInLane, isInertInBoss = false) {
+  update(dt, hasTargetInLane) {
     if (!this.alive) return null;
 
     if (this.isSacrificing) {
@@ -246,18 +245,11 @@ export class EscudoIntacta {
       return null;
     }
 
-    this.pulsePhase += dt * 4.5;
-
     if (this.recoilTimer > 0) {
       this.recoilTimer = Math.max(0, this.recoilTimer - dt);
     }
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    }
-
-    // Old Phase 1 shields become completely inert in Boss Round (wait to be replaced by Escudo5)
-    if (isInertInBoss) {
-      return null;
     }
 
     // Gradual life/energy drain over time since planting
@@ -301,9 +293,8 @@ export class EscudoIntacta {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {boolean} [isBossRound]
    */
-  render(ctx, isBossRound = false) {
+  render(ctx) {
     if (!this.alive) return;
 
     const recoilOffset =
@@ -313,11 +304,6 @@ export class EscudoIntacta {
 
     const blinkToggle =
       this.isSacrificing && Math.floor(this.sacrificeTimer * 24) % 2 === 0;
-    const showUpgradeGlow =
-      !this.isBoss && isBossRound && !this.isSacrificing;
-    const upgradePulse = showUpgradeGlow
-      ? 0.5 + 0.5 * Math.sin(this.pulsePhase)
-      : 0;
 
     ctx.save();
     if (this.isSacrificing) {
@@ -338,14 +324,6 @@ export class EscudoIntacta {
       Math.PI * 2
     );
     ctx.fill();
-
-    // Subtle pulsing red upgrade aura behind old Phase 1 shields during Boss Round
-    if (showUpgradeGlow) {
-      ctx.fillStyle = `rgba(255, 42, 75, ${0.12 + 0.12 * upgradePulse})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 44 + upgradePulse * 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
 
     // Bright golden aura behind Boss Escudo5
     if (this.isBoss) {
@@ -384,11 +362,6 @@ export class EscudoIntacta {
       if (this.isBoss) {
         ctx.shadowColor = CONFIG.COLORS.BOSS_SHIELD_GLOW;
         ctx.shadowBlur = CONFIG.ENTITIES.SHIELD_BOSS.GLOW_BLUR;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 0;
-      } else if (showUpgradeGlow) {
-        ctx.shadowColor = CONFIG.COLORS.UPGRADE_GLOW;
-        ctx.shadowBlur = 13 + 7 * upgradePulse;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
       } else {

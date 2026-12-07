@@ -1,6 +1,5 @@
 import { CONFIG } from './config.js';
 import { ASSETS, fitDimensions } from './assets.js';
-import { EscudoIntacta } from './entities.js';
 
 export class FieldGrid {
   constructor() {
@@ -83,24 +82,6 @@ export class FieldGrid {
   }
 
   /**
-   * Checks whether an old Phase 1 shield in this cell can be upgraded to Escudo5 during Boss Round.
-   * @param {number} row
-   * @param {number} col
-   * @param {boolean} isBossRound
-   */
-  canUpgradeAt(row, col, isBossRound) {
-    if (!isBossRound || row < 0 || row >= this.rows || !this.isPlantableCol(col)) {
-      return false;
-    }
-    const entity = this.cells[row][col];
-    return (
-      entity instanceof EscudoIntacta &&
-      !entity.isBoss &&
-      !entity.isSacrificing
-    );
-  }
-
-  /**
    * @param {number} row
    * @param {number} col
    * @param {import('./entities.js').Soja | import('./entities.js').EscudoIntacta} entity
@@ -170,15 +151,14 @@ export class FieldGrid {
       }
     }
 
-    // Subtle hover/selection highlight when placing or upgrading an Escudo Intacta
+    // Subtle hover/selection highlight when placing an Escudo Intacta
     if (this.hoveredCell) {
       const { row, col } = this.hoveredCell;
       const { x, y, w, h } = this.getCellRect(row, col);
       const isEmpty = this.cells[row][col] === null;
-      const isUpgradeable = this.canUpgradeAt(row, col, isBossRound);
       const canAfford = currentEnergy >= CONFIG.ECONOMY.SHIELD_COST;
 
-      if ((isEmpty || isUpgradeable) && canAfford) {
+      if (isEmpty && canAfford) {
         ctx.fillStyle = CONFIG.COLORS.HOVER_VALID;
         ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
         ctx.strokeStyle = CONFIG.COLORS.HOVER_VALID_BORDER;
@@ -217,7 +197,7 @@ export class FieldGrid {
           ctx.fill();
         }
         ctx.globalAlpha = 1;
-      } else if ((isEmpty || isUpgradeable) && !canAfford) {
+      } else if (isEmpty && !canAfford) {
         ctx.fillStyle = CONFIG.COLORS.HOVER_INVALID;
         ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
         ctx.setLineDash([8, 6]);

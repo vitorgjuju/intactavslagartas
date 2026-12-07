@@ -581,7 +581,18 @@ class Game {
     this.round = 'BOSS';
     this.state = 'PLAYING';
     this.powers = [];
+    this.beams = [];
     this.eliminatedCaterpillars = 0;
+
+    // Remove all Phase 1 normal shields and clear their grid cells for Escudo5 placement
+    for (const shield of this.shields) {
+      if (!shield.isBoss) {
+        shield.alive = false;
+        this.grid.clearCell(shield.row, shield.col);
+      }
+    }
+    this.shields = this.shields.filter((shield) => shield.isBoss && shield.alive);
+
     this.spawner.startBossWave();
     this.syncHudUi();
     this.updateOverlays();
@@ -621,6 +632,13 @@ class Game {
         titleVictory.textContent = allSoysSurvived
           ? CONFIG.TEXTS.TITLE_VICTORY
           : CONFIG.TEXTS.TITLE_VICTORY_CLOSE;
+      }
+      const victoryArt = allSoysSurvived
+        ? ASSETS.win
+        : (ASSETS.almost ?? ASSETS.win);
+      if (victoryArt && this.modalArtVictory instanceof HTMLImageElement) {
+        this.modalArtVictory.src = victoryArt.src;
+        this.modalArtVictory.classList.remove('hidden');
       }
       this.confetti.trigger();
       playVictory();
@@ -747,15 +765,12 @@ class Game {
       }
     }
 
-    // Priority 2: Tap-to-Place Escudo Intacta on empty plantable cells or upgrade old shields in Boss Round
+    // Priority 2: Tap-to-Place Escudo Intacta on empty plantable cells
     const cell = this.grid.pixelToCell(x, y);
     if (!cell) return;
 
     const isBossRound = this.round === 'BOSS';
-    const isEmptyCell = this.grid.canPlantAt(cell.row, cell.col);
-    const isUpgradeable = this.grid.canUpgradeAt(cell.row, cell.col, isBossRound);
-
-    if (!isEmptyCell && !isUpgradeable) {
+    if (!this.grid.canPlantAt(cell.row, cell.col)) {
       return;
     }
 
@@ -772,14 +787,6 @@ class Game {
         )
       );
       return;
-    }
-
-    if (isUpgradeable) {
-      const oldShield = this.grid.cells[cell.row][cell.col];
-      if (oldShield instanceof EscudoIntacta) {
-        oldShield.alive = false;
-        this.shields = this.shields.filter((s) => s.alive);
-      }
     }
 
     this.energy -= CONFIG.ECONOMY.SHIELD_COST;
@@ -866,28 +873,25 @@ class Game {
 
     const isBossRound = this.round === 'BOSS';
 
-    // 3. Update Shields and fire beams (old Phase 1 shields are completely inert in Boss Round)
+    // 3. Update Shields and fire beams when a living non-sacrificing caterpillar is in the same row
     for (const shield of this.shields) {
       if (!shield.alive) continue;
-      const isInertInBoss = isBossRound && !shield.isBoss;
-      const hasTargetInLane =
-        !isInertInBoss &&
-        this.caterpillars.some(
-          (cat) =>
-            cat.alive &&
-            !cat.isSacrificing &&
-            !cat.isDying &&
-            cat.row === shield.row &&
-            cat.x >= shield.x - 16
-        );
-      const beam = shield.update(dt, hasTargetInLane, isInertInBoss);
+      const hasTargetInLane = this.caterpillars.some(
+        (cat) =>
+          cat.alive &&
+          !cat.isSacrificing &&
+          !cat.isDying &&
+          cat.row === shield.row &&
+          cat.x >= shield.x - 16
+      );
+      const beam = shield.update(dt, hasTargetInLane);
       if (beam) {
         this.beams.push(beam);
         playShoot();
       }
     }
 
-    // 4. Update Caterpillars against defenders in their row (Boss caterpillars pass straight over normal shields)
+    // 4. Update Caterpillars against defenders in their row
     const prevAliveSoys = this.sojas.map((s) => s.alive);
     for (const cat of this.caterpillars) {
       if (!cat.alive) continue;
@@ -897,11 +901,7 @@ class Game {
         if (soy.alive && soy.row === cat.row) laneDefenders.push(soy);
       }
       for (const shield of this.shields) {
-        if (
-          shield.alive &&
-          shield.row === cat.row &&
-          !(isBossRound && !shield.isBoss)
-        ) {
+        if (shield.alive && shield.row === cat.row) {
           laneDefenders.push(shield);
         }
       }
@@ -1088,7 +1088,7 @@ class Game {
 
     // Render Escudos Intacta (Cols 1-4)
     for (const shield of this.shields) {
-      shield.render(ctx, isBossRound);
+      shield.render(ctx);
     }
 
     // Render Caterpillars CLIPPED inside the inner rounded rect of the gold border
