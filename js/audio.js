@@ -9,6 +9,8 @@ import { CONFIG } from './config.js';
  *   candidateIndex: number,
  *   resolved: boolean,
  *   exhausted: boolean,
+ *   unlocked: boolean,
+ *   unlocking: boolean,
  * }} TrackEntry
  */
 
@@ -18,6 +20,7 @@ let audioCtx = null;
 let masterGain = null;
 let muted = false;
 let userUnlocked = false;
+let sfxSilentPrimed = false;
 
 /** @type {Map<TrackName, TrackEntry>} */
 const trackEntries = new Map();
@@ -56,6 +59,20 @@ export function initAudio() {
     audioCtx.resume().catch(() => {});
   }
 
+  // Prime hardware audio output with a 1-sample silent buffer for iOS Safari
+  if (!sfxSilentPrimed && audioCtx && masterGain) {
+    sfxSilentPrimed = true;
+    try {
+      const buffer = audioCtx.createBuffer(1, 1, 22050);
+      const source = audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(masterGain);
+      source.start(0);
+    } catch {
+      // Ignore if AudioContext cannot start yet
+    }
+  }
+
   return audioCtx;
 }
 
@@ -89,6 +106,7 @@ async function resolveTrackSource(trackName, entry) {
         if (entry.audio.getAttribute('src') !== url) {
           const shouldResume = activeTrackName === trackName && !muted;
           entry.audio.src = url;
+          entry.audio.preload = 'auto';
           entry.audio.load();
           if (shouldResume) {
             attemptTrackPlay(trackName, entry);
@@ -119,7 +137,11 @@ function getOrCreateTrackEntry(trackName) {
   audio.preload = 'auto';
   audio.muted = muted;
   audio.volume = muted ? 0 : settings.volume;
+  if ('playsInline' in audio) {
+    audio.playsInline = true;
+  }
   audio.src = candidates[0];
+  audio.load();
 
   /** @type {TrackEntry} */
   const entry = {
@@ -128,12 +150,15 @@ function getOrCreateTrackEntry(trackName) {
     candidateIndex: 0,
     resolved: false,
     exhausted: false,
+    unlocked: false,
+    unlocking: false,
   };
 
   audio.addEventListener('error', () => {
     if (entry.candidateIndex + 1 < entry.candidates.length) {
       entry.candidateIndex += 1;
       audio.src = entry.candidates[entry.candidateIndex];
+      audio.preload = 'auto';
       audio.load();
       if (activeTrackName === trackName && !muted) {
         attemptTrackPlay(trackName, entry);
@@ -167,6 +192,13 @@ function stopOtherTracks(exceptName = null) {
   }
 }
 
+function areAllTracksUnlocked() {
+  for (const entry of trackEntries.values()) {
+    if (!entry.unlocked && !entry.exhausted) return false;
+  }
+  return trackEntries.size > 0;
+}
+
 function detachUnlockListeners() {
   if (!unlockListenersBound || typeof window === 'undefined') return;
   unlockListenersBound = false;
@@ -176,15 +208,87 @@ function detachUnlockListeners() {
   window.removeEventListener('keydown', handleFirstInteraction, true);
 }
 
+/**
+ * Unlocks a single inactive Audio element inside a user gesture via muted play() + immediate pause().
+ * @param {TrackName} trackName
+ * @param {TrackEntry} entry
+ */
+function primeTrackInGesture(trackName, entry) {
+  if (entry.unlocked || entry.unlocking || entry.exhausted) return;
+  const el = entry.audio;
+  const settings = CONFIG.AUDIO.TRACK_SETTINGS[trackName];
+
+  entry.unlocking = true;
+  el.muted = true;
+
+  try {
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          entry.unlocked = true;
+          entry.unlocking = false;
+          if (activeTrackName === trackName && !muted) {
+            el.loop = settings.loop;
+            el.muted = false;
+            el.volume = settings.volume;
+          } else {
+            el.pause();
+            try {
+              el.currentTime = 0;
+            } catch {
+              // Ignore seek errors
+            }
+            el.muted = muted;
+            el.volume = muted ? 0 : settings.volume;
+          }
+          if (areAllTracksUnlocked()) {
+            detachUnlockListeners();
+          }
+        })
+        .catch(() => {
+          entry.unlocking = false;
+          el.muted = muted;
+        });
+    } else {
+      entry.unlocked = true;
+      entry.unlocking = false;
+      if (activeTrackName !== trackName || muted) {
+        el.pause();
+        try {
+          el.currentTime = 0;
+        } catch {
+          // Ignore seek errors
+        }
+      }
+      el.muted = muted;
+    }
+  } catch {
+    entry.unlocking = false;
+    el.muted = muted;
+  }
+}
+
 function handleFirstInteraction() {
   initAudio();
-  if (activeTrackName && !muted) {
-    const entry = getOrCreateTrackEntry(activeTrackName);
-    if (entry.audio.paused) {
-      attemptTrackPlay(activeTrackName, entry);
-    } else {
-      detachUnlockListeners();
+
+  for (const [name, entry] of trackEntries.entries()) {
+    if (name === activeTrackName && !muted) {
+      if (entry.audio.paused) {
+        attemptTrackPlay(name, entry);
+      } else {
+        entry.unlocked = true;
+      }
+    } else if (!entry.unlocked) {
+      primeTrackInGesture(name, entry);
     }
+  }
+
+  if (
+    areAllTracksUnlocked() &&
+    (!activeTrackName || muted || !getOrCreateTrackEntry(activeTrackName).audio.paused)
+  ) {
+    detachUnlockListeners();
   }
 }
 
@@ -222,26 +326,33 @@ function attemptTrackPlay(trackName, entry) {
   el.muted = muted;
   el.volume = settings.volume;
 
-  const playPromise = el.play();
-  if (playPromise && typeof playPromise.then === 'function') {
-    playPromise
-      .then(() => {
-        if (activeTrackName !== trackName || muted) {
-          el.pause();
-          try {
-            el.currentTime = 0;
-          } catch {
-            // Ignore seek errors
+  try {
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          entry.unlocked = true;
+          if (activeTrackName !== trackName || muted) {
+            el.pause();
+            try {
+              el.currentTime = 0;
+            } catch {
+              // Ignore seek errors
+            }
+            return;
           }
-          return;
-        }
-        detachUnlockListeners();
-      })
-      .catch(() => {
-        if (activeTrackName === trackName && !muted && el.paused) {
-          ensureUnlockListeners();
-        }
-      });
+          if (areAllTracksUnlocked()) {
+            detachUnlockListeners();
+          }
+        })
+        .catch(() => {
+          if (activeTrackName === trackName && !muted && el.paused) {
+            ensureUnlockListeners();
+          }
+        });
+    }
+  } catch {
+    ensureUnlockListeners();
   }
 }
 
@@ -255,6 +366,7 @@ export function preloadMusicTracks() {
   for (const name of names) {
     getOrCreateTrackEntry(name);
   }
+  ensureUnlockListeners();
 }
 
 /**
