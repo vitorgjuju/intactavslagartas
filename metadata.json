@@ -1,0 +1,6 @@
+{
+  "name": "Defesa da Lavoura Intacta",
+  "description": "Jogo 2D estilo tower defense em faixas onde você protege a lavoura de soja usando o Escudo Intacta.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
