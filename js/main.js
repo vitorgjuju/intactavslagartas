@@ -79,7 +79,6 @@ class Game {
     this.hudEnergyRing = document.getElementById('hud-energy-ring');
     this.hudRingProgress = document.getElementById('hud-ring-progress');
     this.hudShieldIcon = document.getElementById('hud-shield-icon');
-    this.hudPowerLabel = document.getElementById('hud-power-label');
     this.hudCaterpillar = document.getElementById('hud-caterpillar');
     this.hudCatImg = document.getElementById('hud-cat-img');
     this.hudCatDots = document.getElementById('hud-cat-dots');
@@ -228,9 +227,6 @@ class Game {
     if (titleGameOver) titleGameOver.textContent = CONFIG.TEXTS.TITLE_GAMEOVER;
     if (this.btnRestartGameOver) {
       this.btnRestartGameOver.textContent = CONFIG.TEXTS.BTN_GAMEOVER;
-    }
-    if (this.hudPowerLabel) {
-      this.hudPowerLabel.textContent = CONFIG.TEXTS.HUD_POWER_LABEL;
     }
     if (this.btnHudRestart) {
       this.btnHudRestart.textContent = CONFIG.TEXTS.BTN_RESTART_HUD;

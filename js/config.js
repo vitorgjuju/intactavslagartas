@@ -246,7 +246,6 @@ export const CONFIG = Object.freeze({
     TITLE_GAMEOVER: 'Não foi dessa vez',
     BTN_GAMEOVER: 'Tente Novamente',
     ROTATE_WARNING: 'Vire a tela para jogar',
-    HUD_POWER_LABEL: 'Poder Intacta',
     BTN_RESTART_HUD: 'Recomeçar',
     BTN_MUTE_ON: 'Desativar som',
     BTN_MUTE_OFF: 'Ativar som',

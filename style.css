@@ -76,12 +76,12 @@ body {
   right: 0;
   height: 12.78%;
   z-index: 5;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   width: 100%;
   box-sizing: border-box;
-  gap: 8px;
+  gap: clamp(6px, 1.2vw, 12px);
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   background-color: #1e1e1e;
   border-bottom: 1.5px solid rgba(255, 255, 255, 0.12);
@@ -94,7 +94,9 @@ body {
 .hud-left {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
+  gap: clamp(8px, 1.4vw, 18px);
+  justify-self: start;
+  min-width: 0;
 }
 
 .hud-logo {
@@ -103,6 +105,7 @@ body {
   height: clamp(26px, 4.2vw, 52px);
   max-width: clamp(78px, 14vw, 196px);
   object-fit: contain;
+  flex-shrink: 0;
 }
 
 .hud-logo.hidden {
@@ -110,20 +113,18 @@ body {
 }
 
 .hud-center {
-  flex: 1;
-  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(10px, 2.4vw, 32px);
+  justify-self: center;
+  margin: 0 auto;
+  min-width: 0;
 }
 
 .hud-energy {
   display: flex;
   align-items: center;
-  gap: clamp(6px, 0.9vw, 12px);
-  min-width: 0;
-  flex-shrink: 1;
+  flex-shrink: 0;
 }
 
 .hud-energy-ring {
@@ -202,30 +203,12 @@ body {
   filter: drop-shadow(0 0 6px rgba(255, 224, 120, 0.85));
 }
 
-.hud-energy-label {
-  font-family: var(--font-sans);
-  font-size: clamp(11px, 1.35vw, 18px);
-  font-weight: 700;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hud-energy.is-ready .hud-energy-label {
-  color: var(--text-primary);
-}
-
-.hud-energy.is-pulse .hud-energy-label {
-  color: var(--accent-red);
-}
-
 .hud-caterpillar {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: clamp(6px, 0.8vw, 10px);
   min-width: 0;
-  flex: 0 1 230px;
 }
 
 .hud-cat-badge {
@@ -237,9 +220,10 @@ body {
 
 .hud-cat-img {
   display: block;
-  height: clamp(16px, 2vw, 24px);
-  width: auto;
+  width: clamp(34px, 4.8vw, 64px);
+  height: clamp(14px, 2vw, 26px);
   object-fit: contain;
+  flex-shrink: 0;
   filter: drop-shadow(0 0 6px #39ff14);
 }
 
@@ -284,9 +268,8 @@ body {
 }
 
 .hud-cat-track {
-  flex: 1;
-  min-width: 48px;
-  width: clamp(64px, 16vw, 210px);
+  flex: 0 0 auto;
+  width: clamp(72px, 16vw, 220px);
   height: clamp(9px, 1.1vw, 14px);
   border-radius: 999px;
   background-color: rgba(255, 255, 255, 0.1);
@@ -314,8 +297,9 @@ body {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
+  justify-self: end;
   gap: 8px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .btn-hud-icon,
@@ -911,17 +895,13 @@ body {
     gap: clamp(4px, 1vw, 8px);
   }
 
+  .hud-left {
+    gap: clamp(6px, 1.2vw, 10px);
+  }
+
   .hud-logo {
     height: clamp(20px, 3.4vw, 26px);
-    max-width: clamp(68px, 12vw, 90px);
-  }
-
-  .hud-center {
-    gap: clamp(6px, 1.5vw, 12px);
-  }
-
-  .hud-energy {
-    gap: clamp(4px, 0.8vw, 7px);
+    max-width: clamp(64px, 11vw, 88px);
   }
 
   .hud-energy-ring {
@@ -929,19 +909,18 @@ body {
     height: clamp(26px, 4vw, 32px);
   }
 
-  .hud-energy-label {
-    font-size: clamp(10px, 1.4vw, 12px);
+  .hud-caterpillar {
+    gap: clamp(4px, 0.8vw, 6px);
   }
 
-  .hud-caterpillar {
-    flex: 0 1 clamp(84px, 18vw, 136px);
-    gap: clamp(4px, 0.8vw, 6px);
+  .hud-cat-img {
+    width: clamp(32px, 5vw, 48px);
+    height: clamp(14px, 2vw, 20px);
   }
 
   .hud-cat-track {
     height: clamp(7px, 1.1vw, 9px);
-    min-width: 40px;
-    width: clamp(46px, 14vw, 120px);
+    width: clamp(56px, 15vw, 130px);
   }
 
   .top-hud .hud-right {
@@ -966,12 +945,6 @@ body {
 
   .top-hud .btn-hud-restart {
     padding: 0 clamp(6px, 1.4vw, 11px);
-  }
-}
-
-@media (max-width: 620px) and (max-height: 500px) and (orientation: landscape) {
-  .hud-energy-label {
-    display: none;
   }
 }
 

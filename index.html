@@ -31,13 +31,10 @@
         <canvas id="game-canvas" width="1280" height="720" aria-label="Campo de jogo Defesa da Lavoura Intacta"></canvas>
         <canvas id="confetti-canvas" class="confetti-canvas" width="1280" height="720" aria-hidden="true"></canvas>
 
-        <!-- HUD Superior em Flexbox -->
+        <!-- HUD Superior em Grid 3 colunas -->
         <header class="top-hud hidden" id="top-hud">
           <div class="hud-left">
             <img class="hud-logo hidden" id="hud-logo" alt="Intacta" />
-          </div>
-
-          <div class="hud-center">
             <div class="hud-energy" id="hud-energy">
               <div class="hud-energy-ring" id="hud-energy-ring">
                 <svg class="hud-ring-svg" viewBox="0 0 72 72" aria-hidden="true">
@@ -46,9 +43,10 @@
                 </svg>
                 <img class="hud-shield-icon hidden" id="hud-shield-icon" alt="" aria-hidden="true" />
               </div>
-              <span class="hud-energy-label" id="hud-power-label">Poder Intacta</span>
             </div>
+          </div>
 
+          <div class="hud-center">
             <div class="hud-caterpillar" id="hud-caterpillar" aria-hidden="true">
               <div class="hud-cat-badge">
                 <img class="hud-cat-img hidden" id="hud-cat-img" alt="" />
