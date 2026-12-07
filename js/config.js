@@ -193,14 +193,15 @@ export const CONFIG = Object.freeze({
   AUDIO: Object.freeze({
     MASTER_VOLUME: 0.75,
     MUSIC_VOLUME: 0.5,
+    MENU_MUSIC_GAIN: 0.71,
     GAMEPLAY_MUSIC_GAIN: 0.56,
     TRACK_SETTINGS: Object.freeze({
-      intro: Object.freeze({ volume: 0.5, loop: true }),
+      intro: Object.freeze({ volume: 0.5 * 0.71, loop: true }),
       level1: Object.freeze({ volume: 0.5 * 0.56, loop: true }),
       soja: Object.freeze({ volume: 0.5 * 0.56, loop: true }),
       boss1: Object.freeze({ volume: 0.5 * 0.56, loop: true }),
-      win: Object.freeze({ volume: 0.5, loop: false }),
-      lose: Object.freeze({ volume: 0.5, loop: false }),
+      win: Object.freeze({ volume: 0.5 * 0.71, loop: false }),
+      lose: Object.freeze({ volume: 0.5 * 0.71, loop: false }),
     }),
     TRACKS: Object.freeze({
       intro: Object.freeze(['./assets/audio/intro.mp3', './assets/intro.mp3']),
@@ -222,8 +223,19 @@ export const CONFIG = Object.freeze({
 
   TEXTS: Object.freeze({
     TITLE_START: 'Proteja sua lavoura com Intacta',
-    DESC_INSTRUCTIONS:
-      'Plante Escudos Intacta nas faixas de terra para deter as lagartas antes que cheguem às plantas de soja. Colete os Poderes Intacta para liberar novos escudos.',
+    INSTRUCTIONS_ITEMS: Object.freeze([
+      Object.freeze({
+        before: 'Posicione ',
+        strong: 'Escudos Intacta',
+        after:
+          ' nas faixas de terra para deter as lagartas antes que cheguem às plantas de soja.',
+      }),
+      Object.freeze({
+        before: 'Colete os ',
+        strong: 'Poderes Intacta',
+        after: ' para liberar novos escudos.',
+      }),
+    ]),
     BTN_LOADING: 'Carregando...',
     BTN_START: 'Começar',
     TITLE_BOSS_TRANSITION: 'Final Round',
@@ -238,6 +250,8 @@ export const CONFIG = Object.freeze({
     BTN_RESTART_HUD: 'Recomeçar',
     BTN_MUTE_ON: 'Desativar som',
     BTN_MUTE_OFF: 'Ativar som',
+    BTN_FULLSCREEN_ENTER: 'Tela cheia',
+    BTN_FULLSCREEN_EXIT: 'Sair da tela cheia',
     TUTORIAL_PLACE_SHIELD: 'Posicione o escudo Intacta na lavoura',
     FEEDBACK_NO_SHIELDS: 'Aumente seu poder Intacta',
   }),
@@ -260,6 +274,7 @@ export const CONFIG = Object.freeze({
     TROFEU: './assets/trofeu.png',
     INTRO: './assets/intro.png',
     WIN: './assets/win.png',
+    ALMOST: './assets/almost.png',
     LOSE: './assets/lose.png',
     BOSS_WARNING: './assets/boss-warning.png',
     LAGARTAS: Object.freeze([

@@ -2,7 +2,9 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Defesa da Lavoura Intacta</title>
     <meta
       name="description"
@@ -29,30 +31,84 @@
         <canvas id="game-canvas" width="1280" height="720" aria-label="Campo de jogo Defesa da Lavoura Intacta"></canvas>
         <canvas id="confetti-canvas" class="confetti-canvas" width="1280" height="720" aria-hidden="true"></canvas>
 
-        <!-- Ações discretas no HUD superior -->
-        <div class="hud-actions hidden" id="hud-actions">
-          <button
-            type="button"
-            class="btn-hud-icon"
-            id="btn-hud-mute"
-            data-mute-toggle
-            aria-label="Desativar som"
-            aria-pressed="false"
-            title="Desativar som"
-          >
-            <svg class="icon-sound-on" id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-            </svg>
-            <svg class="icon-sound-off hidden" id="icon-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <line x1="23" y1="9" x2="17" y2="15" />
-              <line x1="17" y1="9" x2="23" y2="15" />
-            </svg>
-          </button>
-          <button type="button" class="btn-hud-restart" id="btn-hud-restart">Recomeçar</button>
-        </div>
+        <!-- HUD Superior em Flexbox -->
+        <header class="top-hud hidden" id="top-hud">
+          <div class="hud-left">
+            <img class="hud-logo hidden" id="hud-logo" alt="Intacta" />
+          </div>
+
+          <div class="hud-center">
+            <div class="hud-energy" id="hud-energy">
+              <div class="hud-energy-ring" id="hud-energy-ring">
+                <svg class="hud-ring-svg" viewBox="0 0 72 72" aria-hidden="true">
+                  <circle class="hud-ring-track" cx="36" cy="36" r="30" />
+                  <circle class="hud-ring-progress" id="hud-ring-progress" cx="36" cy="36" r="30" />
+                </svg>
+                <img class="hud-shield-icon hidden" id="hud-shield-icon" alt="" aria-hidden="true" />
+              </div>
+              <span class="hud-energy-label" id="hud-power-label">Poder Intacta</span>
+            </div>
+
+            <div class="hud-caterpillar" id="hud-caterpillar" aria-hidden="true">
+              <div class="hud-cat-badge">
+                <img class="hud-cat-img hidden" id="hud-cat-img" alt="" />
+                <span class="hud-cat-dots" id="hud-cat-dots">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </span>
+              </div>
+              <div class="hud-cat-track">
+                <div class="hud-cat-fill" id="hud-cat-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-right" id="hud-actions">
+            <button
+              type="button"
+              class="btn-hud-icon"
+              id="btn-hud-fullscreen"
+              aria-label="Tela cheia"
+              aria-pressed="false"
+              title="Tela cheia"
+            >
+              <svg class="icon-fs-expand" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <polyline points="21 15 21 21 15 21" />
+                <polyline points="3 9 3 3 9 3" />
+              </svg>
+              <svg class="icon-fs-collapse hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 14 10 14 10 20" />
+                <polyline points="20 10 14 10 14 4" />
+                <polyline points="14 20 14 14 20 14" />
+                <polyline points="10 4 10 10 4 10" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="btn-hud-icon"
+              id="btn-hud-mute"
+              data-mute-toggle
+              aria-label="Desativar som"
+              aria-pressed="false"
+              title="Desativar som"
+            >
+              <svg class="icon-sound-on" id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg class="icon-sound-off hidden" id="icon-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+            <button type="button" class="btn-hud-restart" id="btn-hud-restart">Recomeçar</button>
+          </div>
+        </header>
 
         <!-- Tela Inicial -->
         <section class="overlay-screen" id="screen-start" aria-labelledby="title-start">
@@ -87,12 +143,16 @@
         </section>
 
         <!-- Modal Temporário de Instruções (exibição única) -->
-        <section class="overlay-screen hidden" id="screen-instructions" aria-labelledby="desc-instructions">
+        <section class="overlay-screen hidden" id="screen-instructions" aria-labelledby="instruction-item-1">
           <div class="overlay-card overlay-card--gold-border overlay-card--instructions">
-            <p class="overlay-desc overlay-desc--instructions" id="desc-instructions">
-              Plante Escudos Intacta nas faixas de terra para deter as lagartas antes que cheguem às plantas de soja.
-              Colete os Poderes Intacta para liberar novos escudos.
-            </p>
+            <ol class="overlay-list--instructions" id="desc-instructions">
+              <li id="instruction-item-1">
+                Posicione <strong>Escudos Intacta</strong> nas faixas de terra para deter as lagartas antes que cheguem às plantas de soja.
+              </li>
+              <li id="instruction-item-2">
+                Colete os <strong>Poderes Intacta</strong> para liberar novos escudos.
+              </li>
+            </ol>
             <div class="instructions-progress-track" aria-hidden="true">
               <div class="instructions-progress-fill" id="instructions-progress-fill"></div>
             </div>

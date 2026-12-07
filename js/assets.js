@@ -13,6 +13,7 @@ import { CONFIG } from './config.js';
  * @property {HTMLImageElement | null} trofeu
  * @property {HTMLImageElement | null} intro
  * @property {HTMLImageElement | null} win
+ * @property {HTMLImageElement | null} almost
  * @property {HTMLImageElement | null} lose
  * @property {HTMLImageElement | null} bossWarning
  * @property {(HTMLImageElement | null)[]} lagartas
@@ -32,6 +33,7 @@ export const ASSETS = {
   trofeu: null,
   intro: null,
   win: null,
+  almost: null,
   lose: null,
   bossWarning: null,
   lagartas: [null, null, null],
@@ -44,21 +46,30 @@ let tintCanvas = null;
 let tintCtx = null;
 
 /**
- * Loads a single image with safe fallback to null on error.
+ * Loads and decodes a single image into memory cache with safe fallback to null on error.
  * @param {string} src
  * @returns {Promise<HTMLImageElement | null>}
  */
 function loadImage(src) {
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img
+          .decode()
+          .catch(() => {})
+          .finally(() => resolve(img));
+      } else {
+        resolve(img);
+      }
+    };
     img.onerror = () => resolve(null);
     img.src = src;
   });
 }
 
 /**
- * Preloads all game sprites from ./assets/.
+ * Preloads and decodes all game sprites and modal artwork from ./assets/.
  * @returns {Promise<LoadedAssets>}
  */
 export async function preloadAssets() {
@@ -74,6 +85,7 @@ export async function preloadAssets() {
     trofeu,
     intro,
     win,
+    almost,
     lose,
     bossWarning,
     lag0,
@@ -94,6 +106,7 @@ export async function preloadAssets() {
     loadImage(CONFIG.ASSETS.TROFEU),
     loadImage(CONFIG.ASSETS.INTRO),
     loadImage(CONFIG.ASSETS.WIN),
+    loadImage(CONFIG.ASSETS.ALMOST),
     loadImage(CONFIG.ASSETS.LOSE),
     loadImage(CONFIG.ASSETS.BOSS_WARNING),
     loadImage(CONFIG.ASSETS.LAGARTAS[0]),
@@ -115,6 +128,7 @@ export async function preloadAssets() {
   ASSETS.trofeu = trofeu;
   ASSETS.intro = intro;
   ASSETS.win = win;
+  ASSETS.almost = almost;
   ASSETS.lose = lose;
   ASSETS.bossWarning = bossWarning;
   ASSETS.lagartas = [lag0, lag1, lag2];

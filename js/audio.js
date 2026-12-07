@@ -165,6 +165,12 @@ function getOrCreateTrackEntry(trackName) {
       }
     } else {
       entry.exhausted = true;
+      if (trackName === 'intro') {
+        console.warn(
+          'Erro ao tocar intro.mp3:',
+          audio.error || 'Arquivo intro.mp3 não pôde ser carregado.'
+        );
+      }
     }
   });
 
@@ -276,19 +282,10 @@ function handleFirstInteraction() {
     if (name === activeTrackName && !muted) {
       if (entry.audio.paused) {
         attemptTrackPlay(name, entry);
-      } else {
-        entry.unlocked = true;
       }
     } else if (!entry.unlocked) {
       primeTrackInGesture(name, entry);
     }
-  }
-
-  if (
-    areAllTracksUnlocked() &&
-    (!activeTrackName || muted || !getOrCreateTrackEntry(activeTrackName).audio.paused)
-  ) {
-    detachUnlockListeners();
   }
 }
 
@@ -324,7 +321,7 @@ function attemptTrackPlay(trackName, entry) {
   const settings = CONFIG.AUDIO.TRACK_SETTINGS[trackName];
   el.loop = settings.loop;
   el.muted = muted;
-  el.volume = settings.volume;
+  el.volume = muted ? 0 : settings.volume;
 
   try {
     const playPromise = el.play();
@@ -345,13 +342,24 @@ function attemptTrackPlay(trackName, entry) {
             detachUnlockListeners();
           }
         })
-        .catch(() => {
+        .catch((err) => {
+          if (trackName === 'intro') {
+            console.warn('Erro ao tocar intro.mp3:', err);
+          }
           if (activeTrackName === trackName && !muted && el.paused) {
             ensureUnlockListeners();
           }
         });
+    } else {
+      entry.unlocked = true;
+      if (areAllTracksUnlocked()) {
+        detachUnlockListeners();
+      }
     }
-  } catch {
+  } catch (err) {
+    if (trackName === 'intro') {
+      console.warn('Erro ao tocar intro.mp3:', err);
+    }
     ensureUnlockListeners();
   }
 }
@@ -384,6 +392,17 @@ export function playTrack(trackName) {
   const entry = getOrCreateTrackEntry(trackName);
   const settings = CONFIG.AUDIO.TRACK_SETTINGS[trackName];
 
+  if (entry.exhausted) {
+    entry.exhausted = false;
+    entry.candidateIndex = 0;
+    entry.audio.src = entry.candidates[0];
+    entry.audio.preload = 'auto';
+    entry.audio.load();
+  }
+
+  entry.audio.loop = settings.loop;
+  entry.audio.volume = muted ? 0 : settings.volume;
+
   if (previousTrack !== trackName) {
     try {
       entry.audio.currentTime = 0;
@@ -410,10 +429,12 @@ export function playTrack(trackName) {
 /**
  * Immediately stops all active music tracks.
  */
-export function stopAllTracks() {
+export function stopAllMusic() {
   activeTrackName = null;
   stopOtherTracks(null);
 }
+
+export const stopAllTracks = stopAllMusic;
 
 /**
  * Returns whether audio is currently muted.

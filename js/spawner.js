@@ -42,11 +42,14 @@ export class WaveSpawner {
     this.currentMomentId = 1;
     this.currentMomentLabel = CONFIG.WAVES.MOMENTS[0].label;
     this.isBossMode = false;
+    /** @type {number[]} */
+    this.recentTypes = [];
     this.reset();
   }
 
   reset() {
     this.isBossMode = false;
+    this.recentTypes = [];
     this.elapsed = 0;
     this.powerTimer = 0;
     this.nextPowerDelay = CONFIG.ECONOMY.POWER_SPAWN_INTERVAL;
@@ -95,6 +98,7 @@ export class WaveSpawner {
 
   startBossWave() {
     this.isBossMode = true;
+    this.recentTypes = [];
     this.elapsed = 0;
     this.powerTimer = 0;
     this.nextPowerDelay = CONFIG.ECONOMY.POWER_AFTER_SHIELD_DELAY;
@@ -157,7 +161,7 @@ export class WaveSpawner {
       const spriteCount = this.isBossMode
         ? CONFIG.ASSETS.SUPER_LAGARTAS.length
         : CONFIG.ASSETS.LAGARTAS.length;
-      const spriteIndex = Math.floor(Math.random() * spriteCount);
+      const spriteIndex = this.pickNextCaterpillarType(spriteCount);
       caterpillars.push(
         new Lagarta(
           event.row,
@@ -205,6 +209,33 @@ export class WaveSpawner {
         (CONFIG.ECONOMY.POWER_MAX_TARGET_Y - CONFIG.ECONOMY.POWER_MIN_TARGET_Y);
 
     return new Poder(x, targetY, this.isBossMode);
+  }
+
+  /**
+   * Picks a caterpillar sprite type guaranteed to differ from the last 2 spawned types.
+   * @param {number} spriteCount
+   * @returns {number}
+   */
+  pickNextCaterpillarType(spriteCount) {
+    /** @type {number[]} */
+    const available = [];
+    for (let i = 0; i < spriteCount; i++) {
+      if (!this.recentTypes.includes(i)) {
+        available.push(i);
+      }
+    }
+
+    const pool =
+      available.length > 0
+        ? available
+        : Array.from({ length: spriteCount }, (_, i) => i);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? 0;
+
+    this.recentTypes.push(chosen);
+    if (this.recentTypes.length > 2) {
+      this.recentTypes.shift();
+    }
+    return chosen;
   }
 
   get spawnedCount() {

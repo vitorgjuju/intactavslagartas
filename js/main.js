@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { ASSETS, fitDimensions, preloadAssets } from './assets.js';
+import { ASSETS, preloadAssets } from './assets.js';
 import { FieldGrid } from './grid.js';
 import {
   ConfettiBurst,
@@ -29,6 +29,7 @@ import {
   playUiClick,
   playVictory,
   preloadMusicTracks,
+  stopAllMusic,
   toggleMute,
 } from './audio.js';
 
@@ -71,14 +72,28 @@ class Game {
     this.modalArtVictory = document.getElementById('modal-art-victory');
     this.modalArtGameOver = document.getElementById('modal-art-gameover');
 
-    this.hudActions = document.getElementById('hud-actions');
+    this.topHud = document.getElementById('top-hud');
+    this.hudLogo = document.getElementById('hud-logo');
+    this.hudEnergy = document.getElementById('hud-energy');
+    this.hudEnergyRing = document.getElementById('hud-energy-ring');
+    this.hudRingProgress = document.getElementById('hud-ring-progress');
+    this.hudShieldIcon = document.getElementById('hud-shield-icon');
+    this.hudPowerLabel = document.getElementById('hud-power-label');
+    this.hudCaterpillar = document.getElementById('hud-caterpillar');
+    this.hudCatImg = document.getElementById('hud-cat-img');
+    this.hudCatDots = document.getElementById('hud-cat-dots');
+    this.hudCatFill = document.getElementById('hud-cat-fill');
+
     this.btnStart = document.getElementById('btn-start');
     this.btnRestartVictory = document.getElementById('btn-restart-victory');
     this.btnRestartGameOver = document.getElementById('btn-restart-gameover');
     this.btnHudRestart = document.getElementById('btn-hud-restart');
+    this.btnHudFullscreen = document.getElementById('btn-hud-fullscreen');
     this.muteButtons = Array.from(
       document.querySelectorAll('[data-mute-toggle]')
     );
+    this.lastHudShieldSrc = '';
+    this.lastHudCatSrc = '';
 
     this.grid = new FieldGrid();
     this.spawner = new WaveSpawner(this.grid);
@@ -116,6 +131,7 @@ class Game {
 
     this.syncStaticTexts();
     this.syncMuteUi(isMuted());
+    this.syncFullscreenUi();
     this.bindEvents();
     this.resetMatch();
     this.checkOrientation();
@@ -135,6 +151,10 @@ class Game {
     await preloadAssets();
     this.assetsReady = true;
 
+    if (ASSETS.logo && this.hudLogo instanceof HTMLImageElement) {
+      this.hudLogo.src = ASSETS.logo.src;
+      this.hudLogo.classList.remove('hidden');
+    }
     if (ASSETS.intro && this.modalArtStart instanceof HTMLImageElement) {
       this.modalArtStart.src = ASSETS.intro.src;
       this.modalArtStart.classList.remove('hidden');
@@ -156,6 +176,8 @@ class Game {
       this.victoryTrophy.classList.remove('hidden');
     }
 
+    this.syncHudUi();
+
     if (this.btnStart instanceof HTMLButtonElement) {
       this.btnStart.disabled = false;
       this.btnStart.textContent = CONFIG.TEXTS.BTN_START;
@@ -173,7 +195,18 @@ class Game {
 
     if (titleStart) titleStart.textContent = CONFIG.TEXTS.TITLE_START;
     if (descInstructions) {
-      descInstructions.textContent = CONFIG.TEXTS.DESC_INSTRUCTIONS;
+      descInstructions.replaceChildren(
+        ...CONFIG.TEXTS.INSTRUCTIONS_ITEMS.map((item, idx) => {
+          const li = document.createElement('li');
+          li.id = `instruction-item-${idx + 1}`;
+          li.append(document.createTextNode(item.before));
+          const strong = document.createElement('strong');
+          strong.textContent = item.strong;
+          li.append(strong);
+          li.append(document.createTextNode(item.after));
+          return li;
+        })
+      );
     }
     if (titleBossTransition) {
       titleBossTransition.textContent = CONFIG.TEXTS.TITLE_BOSS_TRANSITION;
@@ -193,6 +226,9 @@ class Game {
     if (titleGameOver) titleGameOver.textContent = CONFIG.TEXTS.TITLE_GAMEOVER;
     if (this.btnRestartGameOver) {
       this.btnRestartGameOver.textContent = CONFIG.TEXTS.BTN_GAMEOVER;
+    }
+    if (this.hudPowerLabel) {
+      this.hudPowerLabel.textContent = CONFIG.TEXTS.HUD_POWER_LABEL;
     }
     if (this.btnHudRestart) {
       this.btnHudRestart.textContent = CONFIG.TEXTS.BTN_RESTART_HUD;
@@ -217,14 +253,140 @@ class Game {
     }
   }
 
+  isMobileDevice() {
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    const isSmallViewport = Math.min(window.innerWidth, window.innerHeight) <= 950;
+    return (
+      isCoarsePointer ||
+      (('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+        isSmallViewport)
+    );
+  }
+
+  isFullscreenSupported() {
+    const doc = /** @type {Document & { webkitFullscreenEnabled?: boolean }} */ (
+      document
+    );
+    const el =
+      /** @type {HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }} */ (
+        document.documentElement
+      );
+    const hasApi = Boolean(el.requestFullscreen || el.webkitRequestFullscreen);
+    if (!hasApi) return false;
+    if (typeof doc.fullscreenEnabled === 'boolean') {
+      return doc.fullscreenEnabled;
+    }
+    if (typeof doc.webkitFullscreenEnabled === 'boolean') {
+      return doc.webkitFullscreenEnabled;
+    }
+    return true;
+  }
+
+  isInFullscreen() {
+    const doc = /** @type {Document & { webkitFullscreenElement?: Element | null }} */ (
+      document
+    );
+    return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  }
+
+  requestAppFullscreen() {
+    if (!this.isFullscreenSupported() || this.isInFullscreen()) return;
+    const el =
+      /** @type {HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }} */ (
+        document.documentElement
+      );
+    try {
+      if (el.requestFullscreen) {
+        const res = el.requestFullscreen();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } else if (el.webkitRequestFullscreen) {
+        const res = el.webkitRequestFullscreen();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      }
+    } catch {
+      // Ignored on browsers that restrict Fullscreen API (e.g., iOS Safari)
+    }
+  }
+
+  exitAppFullscreen() {
+    if (!this.isInFullscreen()) return;
+    const doc =
+      /** @type {Document & { webkitExitFullscreen?: () => Promise<void> | void }} */ (
+        document
+      );
+    try {
+      if (doc.exitFullscreen) {
+        const res = doc.exitFullscreen();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } else if (doc.webkitExitFullscreen) {
+        const res = doc.webkitExitFullscreen();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      }
+    } catch {
+      // Ignored on browsers that restrict Fullscreen API
+    }
+  }
+
+  toggleFullscreen() {
+    if (this.isInFullscreen()) {
+      this.exitAppFullscreen();
+    } else {
+      this.requestAppFullscreen();
+    }
+  }
+
+  syncFullscreenUi() {
+    if (!this.btnHudFullscreen) return;
+    const supported = this.isFullscreenSupported();
+    this.btnHudFullscreen.classList.toggle('hidden', !supported);
+    if (!supported) return;
+
+    const active = this.isInFullscreen();
+    const label = active
+      ? CONFIG.TEXTS.BTN_FULLSCREEN_EXIT
+      : CONFIG.TEXTS.BTN_FULLSCREEN_ENTER;
+    this.btnHudFullscreen.classList.toggle('is-active', active);
+    this.btnHudFullscreen.setAttribute('aria-pressed', String(active));
+    this.btnHudFullscreen.setAttribute('aria-label', label);
+    this.btnHudFullscreen.setAttribute('title', label);
+    this.btnHudFullscreen
+      .querySelector('.icon-fs-expand')
+      ?.classList.toggle('hidden', active);
+    this.btnHudFullscreen
+      .querySelector('.icon-fs-collapse')
+      ?.classList.toggle('hidden', !active);
+  }
+
   bindEvents() {
     // Unlock Web Audio cleanly on first touch/pointer gesture (iOS & Android)
-    window.addEventListener('pointerdown', () => initAudio(), { passive: true });
+    const handleIntroGesture = () => {
+      initAudio();
+      if (this.state === 'START' && !isMuted()) {
+        playTrack('intro');
+      }
+    };
+    window.addEventListener('pointerdown', handleIntroGesture, {
+      passive: true,
+    });
+    window.addEventListener('touchstart', handleIntroGesture, {
+      passive: true,
+    });
 
     this.btnStart?.addEventListener('click', () => {
       if (!this.assetsReady) return;
       initAudio();
       playUiClick();
+      if (this.isMobileDevice()) {
+        this.requestAppFullscreen();
+      }
       this.startMatch();
     });
 
@@ -239,6 +401,22 @@ class Game {
       playUiClick();
       this.startMatch();
     });
+
+    this.btnHudFullscreen?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+
+    this.btnHudFullscreen?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      initAudio();
+      playUiClick();
+      this.toggleFullscreen();
+    });
+
+    document.addEventListener('fullscreenchange', () => this.syncFullscreenUi());
+    document.addEventListener('webkitfullscreenchange', () =>
+      this.syncFullscreenUi()
+    );
 
     for (const btn of this.muteButtons) {
       btn.addEventListener('pointerdown', (e) => {
@@ -354,6 +532,7 @@ class Game {
 
     this.hasPlacedFirstShield = false;
     this.tutorialTime = 0;
+    this.syncHudUi();
   }
 
   getAvailableShields() {
@@ -373,6 +552,7 @@ class Game {
     } else {
       this.state = 'PLAYING';
     }
+    this.syncHudUi();
     this.updateOverlays();
     playTrack('level1');
   }
@@ -381,6 +561,7 @@ class Game {
     this.resetMatch();
     this.state = 'START';
     this.updateOverlays();
+    stopAllMusic();
     playTrack('intro');
   }
 
@@ -399,6 +580,7 @@ class Game {
     this.powers = [];
     this.eliminatedCaterpillars = 0;
     this.spawner.startBossWave();
+    this.syncHudUi();
     this.updateOverlays();
     playTrack('boss1');
   }
@@ -441,7 +623,76 @@ class Game {
     );
     this.screenVictory?.classList.toggle('hidden', this.state !== 'VICTORY');
     this.screenGameOver?.classList.toggle('hidden', this.state !== 'GAME_OVER');
-    this.hudActions?.classList.toggle('hidden', this.state !== 'PLAYING');
+    this.topHud?.classList.toggle('hidden', this.state !== 'PLAYING');
+  }
+
+  syncHudUi() {
+    const isBossRound = this.round === 'BOSS';
+    const chargeRatio = Math.max(
+      0,
+      Math.min(1, this.energy / CONFIG.ECONOMY.SHIELD_COST)
+    );
+    const isReady = chargeRatio >= 1;
+    const pulseActive = this.hudPulseTimer > 0;
+
+    this.hudEnergy?.classList.toggle('is-ready', isReady);
+    this.hudEnergy?.classList.toggle('is-pulse', pulseActive);
+
+    this.hudEnergyRing?.classList.toggle('is-ready', isReady);
+    this.hudEnergyRing?.classList.toggle('is-boss', isBossRound);
+
+    if (this.hudRingProgress) {
+      const circumference = 188.5;
+      this.hudRingProgress.style.strokeDashoffset = (
+        circumference *
+        (1 - chargeRatio)
+      ).toFixed(2);
+    }
+
+    if (this.hudShieldIcon instanceof HTMLImageElement) {
+      const sprite = isBossRound
+        ? (ASSETS.escudoBoss ?? ASSETS.escudo)
+        : ASSETS.escudo;
+      if (sprite) {
+        if (this.lastHudShieldSrc !== sprite.src) {
+          this.hudShieldIcon.src = sprite.src;
+          this.lastHudShieldSrc = sprite.src;
+        }
+        this.hudShieldIcon.classList.remove('hidden');
+      } else {
+        this.hudShieldIcon.classList.add('hidden');
+      }
+    }
+
+    const totalCaterpillars = isBossRound
+      ? CONFIG.BOSS_ROUND.TOTAL_CATERPILLARS
+      : CONFIG.WAVES.TOTAL_CATERPILLARS;
+    const remainingCaterpillars = Math.max(
+      0,
+      totalCaterpillars - this.eliminatedCaterpillars
+    );
+    const remainingRatio = remainingCaterpillars / totalCaterpillars;
+
+    this.hudCaterpillar?.classList.toggle('is-boss', isBossRound);
+
+    if (this.hudCatImg instanceof HTMLImageElement && this.hudCatDots) {
+      const bossSprite = ASSETS.superLagartas[0];
+      if (isBossRound && bossSprite) {
+        if (this.lastHudCatSrc !== bossSprite.src) {
+          this.hudCatImg.src = bossSprite.src;
+          this.lastHudCatSrc = bossSprite.src;
+        }
+        this.hudCatImg.classList.remove('hidden');
+        this.hudCatDots.classList.add('hidden');
+      } else {
+        this.hudCatImg.classList.add('hidden');
+        this.hudCatDots.classList.remove('hidden');
+      }
+    }
+
+    if (this.hudCatFill) {
+      this.hudCatFill.style.width = `${(remainingRatio * 100).toFixed(2)}%`;
+    }
   }
 
   /**
@@ -721,6 +972,7 @@ class Game {
       return;
     }
 
+    this.syncHudUi();
     this.syncGameplayTrack();
   }
 
@@ -824,8 +1076,6 @@ class Game {
     const w = CONFIG.CANVAS.WIDTH;
 
     ctx.save();
-
-    // HUD Surface
     ctx.fillStyle = CONFIG.COLORS.HUD_BG;
     ctx.fillRect(0, 0, w, hudH);
 
@@ -835,229 +1085,52 @@ class Game {
     ctx.moveTo(0, hudH);
     ctx.lineTo(w, hudH);
     ctx.stroke();
-
-    // --- Left Zone: Poder Intacta with Circular Energy Ring (no numbers) ---
-    const chargeRatio = Math.max(
-      0,
-      Math.min(1, this.energy / CONFIG.ECONOMY.SHIELD_COST)
-    );
-    const isReady = chargeRatio >= 1;
-    const pulseActive = this.hudPulseTimer > 0;
-    const readyPulse = isReady
-      ? 0.5 + 0.5 * Math.sin(this.tutorialTime * 5.2)
-      : 0;
-
-    const iconX = 56;
-    const iconY = 46;
-    const ringRadius = 31;
-
-    const isBossRound = this.round === 'BOSS';
-
-    // Ready glow halo when ring is 100% full
-    if (isReady) {
-      ctx.save();
-      ctx.fillStyle = isBossRound
-        ? `rgba(255, 215, 100, ${0.24 + 0.24 * readyPulse})`
-        : `rgba(160, 12, 48, ${0.18 + 0.22 * readyPulse})`;
-      ctx.beginPath();
-      ctx.arc(iconX, iconY, ringRadius + 6 + readyPulse * 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Circular ring background track
-    ctx.save();
-    ctx.strokeStyle = pulseActive
-      ? 'rgba(160, 12, 48, 0.65)'
-      : 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.arc(iconX, iconY, ringRadius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Circular energy progress arc (0%, 50%, 100%)
-    if (chargeRatio > 0) {
-      const startAngle = -Math.PI / 2;
-      const endAngle = startAngle + Math.PI * 2 * chargeRatio;
-      ctx.strokeStyle = CONFIG.COLORS.SHIELD;
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(iconX, iconY, ringRadius, startAngle, endAngle);
-      ctx.stroke();
-
-      if (isReady) {
-        ctx.strokeStyle = isBossRound
-          ? `rgba(255, 224, 120, ${0.35 + 0.35 * readyPulse})`
-          : `rgba(255, 255, 255, ${0.18 + 0.22 * readyPulse})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(iconX, iconY, ringRadius, startAngle, endAngle);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-
-    // Inner Escudo Intacta sprite inside ring (escudo5.png in Boss Round)
-    ctx.save();
-    ctx.globalAlpha = isReady ? 1 : 0.45;
-    const hudShieldSprite = isBossRound
-      ? (ASSETS.escudoBoss ?? ASSETS.escudo)
-      : ASSETS.escudo;
-    if (hudShieldSprite) {
-      const iconSize = fitDimensions(
-        hudShieldSprite,
-        isBossRound ? 34 : 30,
-        isBossRound ? 42 : 38
-      );
-      if (isBossRound && isReady) {
-        ctx.shadowColor = CONFIG.COLORS.BOSS_SHIELD_GLOW;
-        ctx.shadowBlur = 10;
-      }
-      ctx.drawImage(
-        hudShieldSprite,
-        iconX - iconSize.w / 2,
-        iconY - iconSize.h / 2,
-        iconSize.w,
-        iconSize.h
-      );
-    } else {
-      ctx.fillStyle = CONFIG.COLORS.SHIELD;
-      ctx.beginPath();
-      ctx.moveTo(iconX, iconY - 18);
-      ctx.lineTo(iconX + 15, iconY - 10);
-      ctx.quadraticCurveTo(iconX + 14, iconY + 9, iconX, iconY + 19);
-      ctx.quadraticCurveTo(iconX - 14, iconY + 9, iconX - 15, iconY - 10);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // "Poder Intacta" label (no numbers)
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 18px ${CONFIG.FONTS.DISPLAY}`;
-    ctx.fillStyle = pulseActive
-      ? CONFIG.COLORS.SHIELD
-      : isReady
-        ? CONFIG.COLORS.TEXT_PRIMARY
-        : CONFIG.COLORS.TEXT_MUTED;
-    ctx.fillText(CONFIG.TEXTS.HUD_POWER_LABEL, 104, iconY);
-
-    // --- Center Zone: Intacta Logo horizontally centered ---
-    if (ASSETS.logo) {
-      const logoSize = fitDimensions(ASSETS.logo, 210, 56);
-      ctx.drawImage(
-        ASSETS.logo,
-        w / 2 - logoSize.w / 2,
-        hudH / 2 - logoSize.h / 2,
-        logoSize.w,
-        logoSize.h
-      );
-    }
-
-    // --- Right Zone: Clean Visual Caterpillar Progress Bar (no numbers/count text) ---
-    const totalCaterpillars = isBossRound
-      ? CONFIG.BOSS_ROUND.TOTAL_CATERPILLARS
-      : CONFIG.WAVES.TOTAL_CATERPILLARS;
-    const remainingCaterpillars = Math.max(
-      0,
-      totalCaterpillars - this.eliminatedCaterpillars
-    );
-    const remainingRatio = remainingCaterpillars / totalCaterpillars;
-
-    const barW = 210;
-    const barH = 14;
-    const barX = w - 198 - barW;
-    const barY = (hudH - barH) / 2;
-
-    // Caterpillar icon to the left of the bar (larger & neon green in Boss Round)
-    const catIconX = barX - (isBossRound ? 36 : 30);
-    const catIconY = hudH / 2;
-    if (isBossRound && ASSETS.superLagartas[0]) {
-      const iconSize = fitDimensions(ASSETS.superLagartas[0], 48, 24);
-      ctx.save();
-      ctx.shadowColor = CONFIG.COLORS.NEON_GREEN;
-      ctx.shadowBlur = 10;
-      ctx.drawImage(
-        ASSETS.superLagartas[0],
-        catIconX - iconSize.w / 2,
-        catIconY - iconSize.h / 2,
-        iconSize.w,
-        iconSize.h
-      );
-      ctx.restore();
-    } else if (isBossRound) {
-      ctx.save();
-      ctx.shadowColor = CONFIG.COLORS.NEON_GREEN;
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = CONFIG.COLORS.NEON_GREEN;
-      ctx.beginPath();
-      ctx.arc(catIconX + 12, catIconY + 1, 7.5, 0, Math.PI * 2);
-      ctx.arc(catIconX, catIconY, 8.5, 0, Math.PI * 2);
-      ctx.arc(catIconX - 12, catIconY - 1, 9.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else {
-      ctx.fillStyle = CONFIG.COLORS.CATERPILLAR;
-      ctx.beginPath();
-      ctx.arc(catIconX + 10, catIconY + 1, 6, 0, Math.PI * 2);
-      ctx.arc(catIconX, catIconY, 7, 0, Math.PI * 2);
-      ctx.arc(catIconX - 10, catIconY - 1, 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Bar track
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 7);
-    ctx.fill();
-
-    // Bar fill (shrinks as caterpillars are eliminated; #39FF14 in Boss Round)
-    if (remainingRatio > 0) {
-      const fillW = Math.max(10, barW * remainingRatio);
-      ctx.fillStyle = isBossRound
-        ? CONFIG.COLORS.NEON_GREEN
-        : CONFIG.COLORS.CATERPILLAR;
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, fillW, barH, 7);
-      ctx.fill();
-
-      ctx.fillStyle = isBossRound
-        ? CONFIG.COLORS.NEON_GREEN_LIGHT
-        : CONFIG.COLORS.CATERPILLAR_LIGHT;
-      ctx.beginPath();
-      ctx.roundRect(barX + 2, barY + 2, Math.max(4, fillW - 4), 4, 2);
-      ctx.fill();
-    }
-
-    ctx.strokeStyle = isBossRound
-      ? 'rgba(57, 255, 20, 0.45)'
-      : 'rgba(255, 255, 255, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 7);
-    ctx.stroke();
-
     ctx.restore();
   }
 
   /**
-   * Discreet tutorial balloon pointing to the Escudo Intacta icon.
+   * Discreet tutorial balloon pointing to the Escudo Intacta icon in the top HUD.
    * @param {CanvasRenderingContext2D} ctx
    */
   renderTutorialPopup(ctx) {
     const floatOffset = Math.sin(this.tutorialTime * 3.2) * 2.5;
-    const boxX = 22;
-    const boxY = 98 + floatOffset;
     const boxH = 34;
-    const pointerX = 56;
 
     ctx.save();
     ctx.font = `600 13px ${CONFIG.FONTS.BODY}`;
     const text = CONFIG.TEXTS.TUTORIAL_PLACE_SHIELD;
     const textW = ctx.measureText(text).width;
     const boxW = textW + 28;
+
+    let pointerX = 56;
+    let boxY = CONFIG.CANVAS.HUD_HEIGHT + 8 + floatOffset;
+
+    if (this.hudEnergyRing && this.topHud) {
+      const ringRect = this.hudEnergyRing.getBoundingClientRect();
+      const hudRect = this.topHud.getBoundingClientRect();
+      if (ringRect.width > 0 && hudRect.height > 0) {
+        const ringCenter = this.toCanvasCoords(
+          ringRect.left + ringRect.width / 2,
+          ringRect.bottom
+        );
+        const hudBottom = this.toCanvasCoords(ringRect.left, hudRect.bottom).y;
+        pointerX = Math.max(
+          40,
+          Math.min(CONFIG.CANVAS.WIDTH - 40, ringCenter.x)
+        );
+        boxY =
+          Math.max(CONFIG.CANVAS.HUD_HEIGHT, hudBottom) + 12 + floatOffset;
+      }
+    }
+
+    const boxX = Math.max(
+      16,
+      Math.min(CONFIG.CANVAS.WIDTH - boxW - 16, pointerX - boxW * 0.25)
+    );
+    const clampedPointerX = Math.max(
+      boxX + 18,
+      Math.min(boxX + boxW - 18, pointerX)
+    );
 
     // Bubble shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
@@ -1072,9 +1145,9 @@ class Game {
 
     ctx.beginPath();
     ctx.moveTo(boxX + 8, boxY);
-    ctx.lineTo(pointerX - 8, boxY);
-    ctx.lineTo(pointerX, boxY - 9);
-    ctx.lineTo(pointerX + 8, boxY);
+    ctx.lineTo(clampedPointerX - 8, boxY);
+    ctx.lineTo(clampedPointerX, boxY - 9);
+    ctx.lineTo(clampedPointerX + 8, boxY);
     ctx.lineTo(boxX + boxW - 8, boxY);
     ctx.quadraticCurveTo(boxX + boxW, boxY, boxX + boxW, boxY + 8);
     ctx.lineTo(boxX + boxW, boxY + boxH - 8);
